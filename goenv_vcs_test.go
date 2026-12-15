@@ -3,14 +3,12 @@ package k6foundry
 import (
 	"bytes"
 	"context"
-	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestCompileVCSInTemporaryWorkdir(t *testing.T) {
@@ -46,8 +44,8 @@ func TestCompileVCSInTemporaryWorkdir(t *testing.T) {
 	}{
 		{name: "default", goenv: "off", flags: []string{"-trimpath"}},
 		{name: "build flag", goenv: "off", flags: []string{"-buildvcs=true"}, wantVCSError: true},
-		{name: "GOFLAGS", goenv: "off", goflags: "-buildvcs=true", wantVCSError: true},
-		{name: "go env file", goenv: goenv, wantVCSError: true},
+		{name: "GOFLAGS", goenv: "off", goflags: "-buildvcs=true"},
+		{name: "go env file", goenv: goenv},
 		{name: "build flag overrides GOFLAGS", goenv: "off", goflags: "-buildvcs=true", flags: []string{"-buildvcs=false"}},
 		{name: "flag value is not an option", goenv: "off", flags: []string{"-tags", "-buildvcs=true"}},
 	} {
@@ -65,43 +63,5 @@ func TestCompileVCSInTemporaryWorkdir(t *testing.T) {
 				t.Fatalf("compile in temporary workdir: %v: %s", err, stderr.String())
 			}
 		})
-	}
-}
-
-func TestCompileGOFLAGSLookupRespectsBuildTimeout(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("test uses a shell script as go")
-	}
-	bin := filepath.Join(t.TempDir(), "go")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexec /bin/sleep 10\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", filepath.Dir(bin)+string(os.PathListSeparator)+os.Getenv("PATH"))
-	e := goEnv{env: os.Environ(), workDir: t.TempDir(), buildTimeout: 100 * time.Millisecond}
-	start := time.Now()
-	if err := e.compile(context.Background(), filepath.Join(t.TempDir(), "app")); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("expected GOFLAGS lookup deadline error, got %v", err)
-	}
-	if time.Since(start) > 3*time.Second {
-		t.Fatal("GOFLAGS lookup exceeded the build timeout")
-	}
-}
-
-func TestCompileGOFLAGSLookupReportsErrors(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("test uses a shell script as go")
-	}
-	bin := filepath.Join(t.TempDir(), "go")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho 'toolchain unavailable' >&2\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", filepath.Dir(bin)+string(os.PathListSeparator)+os.Getenv("PATH"))
-	var stderr bytes.Buffer
-	e := goEnv{env: os.Environ(), workDir: t.TempDir(), stderr: &stderr}
-	if err := e.compile(context.Background(), filepath.Join(t.TempDir(), "app")); err == nil {
-		t.Fatal("expected GOFLAGS lookup to fail")
-	}
-	if !strings.Contains(stderr.String(), "toolchain unavailable") {
-		t.Fatalf("missing Go diagnostic: %s", stderr.String())
 	}
 }

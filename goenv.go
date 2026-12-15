@@ -278,39 +278,10 @@ func (e goEnv) modReplace(ctx context.Context, modulePath, moduleVersion, replac
 
 func (e goEnv) compile(ctx context.Context, outPath string, buildFlags ...string) error {
 	// The generated module is temporary, so it has no VCS provenance of its own.
-	// Preserve an explicit setting in GOFLAGS (including the go env file) or buildFlags.
-	envCtx := ctx
-	if e.buildTimeout > 0 {
-		var cancel context.CancelFunc
-		envCtx, cancel = context.WithTimeout(ctx, e.buildTimeout)
-		defer cancel()
-	}
-	cmd := exec.CommandContext(envCtx, "go", "env", "GOFLAGS") //nolint:gosec
-	cmd.Env = e.env
-	cmd.Dir = e.workDir
-	cmd.Stderr = e.stderr
-	goFlags, err := cmd.Output()
-	if err != nil {
-		if envCtx.Err() != nil {
-			err = envCtx.Err()
-		}
-		return fmt.Errorf("%w: getting GOFLAGS: %w", ErrCompiling, err)
-	}
-	args := []string{"build", "-o", outPath}
-	hasBuildVCS := false
-	for _, flag := range splitGoflags(string(goFlags)) {
-		name, _, _ := strings.Cut(flag, "=")
-		if name == "-buildvcs" || name == "--buildvcs" {
-			hasBuildVCS = true
-			break
-		}
-	}
-	if !hasBuildVCS {
-		args = append(args, "-buildvcs=false")
-	}
+	args := []string{"build", "-o", outPath, "-buildvcs=false"}
 	args = append(args, buildFlags...)
 
-	err = e.runGo(ctx, e.buildTimeout, args...)
+	err := e.runGo(ctx, e.buildTimeout, args...)
 	if err != nil {
 		return fmt.Errorf("%w: %s", ErrCompiling, err.Error())
 	}
