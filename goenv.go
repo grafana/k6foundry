@@ -277,7 +277,9 @@ func (e goEnv) modReplace(ctx context.Context, modulePath, moduleVersion, replac
 }
 
 func (e goEnv) compile(ctx context.Context, outPath string, buildFlags ...string) error {
-	args := append([]string{"build", "-o", outPath}, buildFlags...)
+	// The generated module is temporary, so it has no VCS provenance of its own.
+	args := []string{"build", "-o", outPath, "-buildvcs=false"}
+	args = append(args, buildFlags...)
 
 	err := e.runGo(ctx, e.buildTimeout, args...)
 	if err != nil {
